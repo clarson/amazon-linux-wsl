@@ -32,6 +32,11 @@ The WSL distribution name defaults to the chosen distro (`AL2023` or
 .\install.ps1 -Distro AL2027 -DistroName MyAmazonLinux -WslVersion 2
 ```
 
+WSL 2 is the default. On ARM64, `-WslVersion 1` is allowed, but the installer
+warns before running the WSL installation that WSL 1 may not expose the CPU
+features required by Amazon Linux's glibc. If installation or startup fails
+with a CPU-feature error, use WSL 2 instead (`-WslVersion 2`).
+
 The installer downloads the architecture-specific image into a temporary file
 and removes it after installation. It will not overwrite an existing WSL
 distribution with the same name.

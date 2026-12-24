@@ -91,6 +91,10 @@ try {
         throw "Download did not create $downloadPath."
     }
 
+    if ($Arch -eq "arm64" -and $WslVersion -eq 1) {
+        Write-Warning "WSL 1 on ARM64 may not expose the CPU features required by $Distro's glibc. If installation or startup fails with a CPU-feature error, use WSL 2 instead (-WslVersion 2)."
+    }
+
     wsl --install --from-file "$downloadPath" --name "$DistroName" --version $WslVersion
     if ($LASTEXITCODE -ne 0) {
         throw "WSL installation failed with exit code $LASTEXITCODE."

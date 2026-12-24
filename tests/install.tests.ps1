@@ -27,6 +27,8 @@ function New-TestRelease {
 function Reset-Mocks {
     $global:Pages = @{}
     $global:Calls = @()
+    $global:Warnings = @()
+    $global:WarningsAtInstall = @()
     $global:DownloadedUrl = $null
     $global:DownloadPath = $null
     $global:InstallArgs = $null
@@ -53,11 +55,17 @@ function Invoke-WebRequest {
     if ($global:FailDownload) { throw "simulated download failure" }
 }
 
+function Write-Warning {
+    param([string]$Message)
+    $global:Warnings += $Message
+}
+
 function wsl {
     if ($args[0] -eq "-d") {
         $global:LASTEXITCODE = if ($global:DistroExists) { 0 } else { 1 }
     }
     elseif ($args[0] -eq "--install") {
+        $global:WarningsAtInstall = @($global:Warnings)
         $global:InstallArgs = @($args)
         if (-not (Test-Path -LiteralPath $args[2])) { throw "Download is missing during installation" }
         $global:LASTEXITCODE = $global:InstallExitCode
@@ -95,14 +103,29 @@ try {
     Assert-True (-not (Test-Path -LiteralPath $global:DownloadPath)) "Download was not cleaned up"
 
     Reset-Mocks
+    $global:Pages[1] = @((New-TestRelease "AL2023.12.20261219.0" $false))
+    & $installer -WslVersion 1
+    Assert-True ($global:InstallArgs[6] -eq 1) "WSL 1 must remain available on x64"
+    Assert-True ($global:Warnings.Count -eq 0) "x64 must not receive the ARM64 WSL 1 warning"
+
+    $env:PROCESSOR_ARCHITECTURE = "ARM64"
+    foreach ($distro in @("AL2023", "AL2027")) {
+        Reset-Mocks
+        $global:Pages[1] = @((New-TestRelease "$distro.0.20261224.0" $false))
+        & $installer -Distro $distro -WslVersion 1
+        Assert-True ($global:InstallArgs[6] -eq 1) "ARM64 WSL 1 must still be passed to WSL"
+        Assert-True ($global:WarningsAtInstall.Count -eq 1 -and $global:WarningsAtInstall[0] -like "*$distro*use WSL 2 instead (-WslVersion 2)*") "ARM64 WSL 1 must warn before installation with WSL 2 guidance"
+    }
+
+    Reset-Mocks
     $global:Pages[1] = @(
         (New-TestRelease "AL2027.0.20261217.1-Preview" $true),
         (New-TestRelease "AL2027.0.20261218.3-Preview" $true)
     )
     $env:PROCESSOR_ARCHITECTURE = "ARM64"
-    & $installer -Distro AL2027 -DistroName CustomLinux -WslVersion 1
+    & $installer -Distro AL2027 -DistroName CustomLinux -WslVersion 2
     Assert-True ($global:DownloadedUrl -like "*/AL2027.0.20261218.3-Preview/AL2027-Preview-arm64.wsl") "Preview selection or architecture is incorrect"
-    Assert-True ($global:InstallArgs[4] -eq "CustomLinux" -and $global:InstallArgs[6] -eq 1) "Custom name or WSL version was not passed through"
+    Assert-True ($global:InstallArgs[4] -eq "CustomLinux" -and $global:InstallArgs[6] -eq 2) "Custom name or WSL version was not passed through"
 
     Reset-Mocks
     $global:Pages[1] = @(
@@ -112,6 +135,7 @@ try {
     & $installer -Distro AL2027
     Assert-True ($global:DownloadedUrl -like "*/AL2027.0.20261224.0/AL2027-arm64.wsl") "Stable release must take precedence over a preview"
     Assert-True ($global:InstallArgs[4] -eq "AL2027") "AL2027 must be the default WSL name"
+    Assert-True ($global:Warnings.Count -eq 0) "ARM64 WSL 2 must not receive a compatibility warning"
 
     Reset-Mocks
     $global:Pages[1] = @(1..100 | ForEach-Object { New-TestRelease "AL2023.1.20260413.$_" $false })
