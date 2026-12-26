@@ -99,11 +99,9 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "WSL installation failed with exit code $LASTEXITCODE."
     }
-    Write-Host "Installed $DistroName. Starting the first-run session..."
-    wsl -d "$DistroName"
-    if ($LASTEXITCODE -ne 0) {
-        throw "WSL installed $DistroName, but the first-run session exited with code $LASTEXITCODE. This may indicate incomplete setup or the exit status of a command in the session."
-    }
+    $quotedDistroName = $DistroName.Replace("'", "''")
+    Write-Host "Installed $DistroName. To complete first-run setup, run:"
+    Write-Host "    wsl --distribution '$quotedDistroName'"
 }
 finally {
     if (Test-Path -LiteralPath $downloadPath) {

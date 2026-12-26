@@ -39,10 +39,13 @@ with a CPU-feature error, use WSL 2 instead (`-WslVersion 2`).
 
 The installer downloads the architecture-specific image into a temporary file
 and removes it after installation. It will not overwrite an existing WSL
-distribution with the same name. After installing, it starts a first-run
-session. If that session exits with a nonzero code, the installer reports it
-separately: the distribution is already installed, but setup may be
-incomplete or the code may come from a command run in the session.
+distribution with the same name. It does not start the distribution
+automatically. After installation, run the command it displays to launch the
+distribution and complete first-run setup. For example:
+
+```powershell
+wsl --distribution 'AL2027'
+```
 
 ## Tests
 

@@ -29,13 +29,12 @@ function Reset-Mocks {
     $global:Calls = @()
     $global:Warnings = @()
     $global:WarningsAtInstall = @()
+    $global:HostMessages = @()
     $global:DownloadedUrl = $null
     $global:DownloadPath = $null
     $global:InstallArgs = $null
-    $global:LaunchArgs = $null
     $global:DistroExists = $false
     $global:InstallExitCode = 0
-    $global:LaunchExitCode = 0
     $global:FailDownload = $false
     $global:FailApi = $false
 }
@@ -62,13 +61,14 @@ function Write-Warning {
     $global:Warnings += $Message
 }
 
+function Write-Host {
+    param([string]$Object)
+    $global:HostMessages += $Object
+}
+
 function wsl {
     if ($args[0] -eq "-d" -and $args.Count -eq 4 -and $args[2] -eq "-e" -and $args[3] -eq "true") {
         $global:LASTEXITCODE = if ($global:DistroExists) { 0 } else { 1 }
-    }
-    elseif ($args[0] -eq "-d" -and $args.Count -eq 2) {
-        $global:LaunchArgs = @($args)
-        $global:LASTEXITCODE = $global:LaunchExitCode
     }
     elseif ($args[0] -eq "--install") {
         $global:WarningsAtInstall = @($global:Warnings)
@@ -107,7 +107,7 @@ try {
     Assert-True ($global:DownloadedUrl -like "*/AL2023.12.20261219.0/AL2023-x86_64.wsl") "Default must select the newest AL2023 release"
     Assert-True ($global:InstallArgs[4] -eq "AL2023" -and $global:InstallArgs[6] -eq 2) "Default name or WSL version is incorrect"
     Assert-True ($global:InstallArgs[7] -eq "--no-launch") "Installation must not launch an interactive session"
-    Assert-True ($global:LaunchArgs.Count -eq 2 -and $global:LaunchArgs[1] -eq "AL2023") "Installed distribution must be launched separately"
+    Assert-True ($global:HostMessages -contains "    wsl --distribution 'AL2023'") "Default distribution launch instructions are incorrect"
     Assert-True (-not (Test-Path -LiteralPath $global:DownloadPath)) "Download was not cleaned up"
 
     Reset-Mocks
@@ -131,10 +131,10 @@ try {
         (New-TestRelease "AL2027.0.20261218.3-Preview" $true)
     )
     $env:PROCESSOR_ARCHITECTURE = "ARM64"
-    & $installer -Distro AL2027 -DistroName CustomLinux -WslVersion 2
+    & $installer -Distro AL2027 -DistroName "Custom Linux's" -WslVersion 2
     Assert-True ($global:DownloadedUrl -like "*/AL2027.0.20261218.3-Preview/AL2027-Preview-arm64.wsl") "Preview selection or architecture is incorrect"
-    Assert-True ($global:InstallArgs[4] -eq "CustomLinux" -and $global:InstallArgs[6] -eq 2) "Custom name or WSL version was not passed through"
-    Assert-True ($global:LaunchArgs[1] -eq "CustomLinux") "First-run launch must use the custom distribution name"
+    Assert-True ($global:InstallArgs[4] -eq "Custom Linux's" -and $global:InstallArgs[6] -eq 2) "Custom name or WSL version was not passed through"
+    Assert-True ($global:HostMessages -contains "    wsl --distribution 'Custom Linux''s'") "Custom distribution launch instructions are not correctly quoted"
 
     Reset-Mocks
     $global:Pages[1] = @(
@@ -182,17 +182,10 @@ try {
     $global:Pages[1] = @((New-TestRelease "AL2027.0.20261224.0" $false))
     $global:InstallExitCode = 42
     Assert-Failure { & $installer -Distro AL2027 } "WSL installation failed with exit code 42"
-    Assert-True ($null -eq $global:LaunchArgs) "First-run session must not start after installation failure"
+    Assert-True ($global:HostMessages.Count -eq 0) "Launch instructions must not appear after installation failure"
     Assert-True (-not (Test-Path -LiteralPath $global:DownloadPath)) "Download was not cleaned up after WSL failure"
 
-    Reset-Mocks
-    $global:Pages[1] = @((New-TestRelease "AL2027.0.20261224.0" $false))
-    $global:LaunchExitCode = 127
-    Assert-Failure { & $installer -Distro AL2027 } "WSL installed AL2027, but the first-run session exited with code 127"
-    Assert-True ($global:LaunchArgs[1] -eq "AL2027") "First-run session was not launched"
-    Assert-True (-not (Test-Path -LiteralPath $global:DownloadPath)) "Download was not cleaned up after session failure"
-
-    Write-Host "Installer tests passed"
+    Microsoft.PowerShell.Utility\Write-Host "Installer tests passed"
 }
 finally {
     $env:PROCESSOR_ARCHITECTURE = $originalArchitecture
